@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Scramble</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0e17;
+    --surface: #1a1928;
+    --tile-bg: #ffffff;
+    --tile-shadow: #e63946;
+    --accent1: #f7c948;
+    --accent2: #e63946;
+    --accent3: #06d6a0;
+    --accent4: #4361ee;
+    --text: #fffffe;
+    --muted: #a7a9be;
+    --slot-border: rgba(255,255,255,0.15);
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: var(--text);
+  }
+
+  /* Background dots */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(255,255,255,0.04) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+  }
+
+  /* Colored blobs */
+  .blob {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.18;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .blob-1 { width: 400px; height: 400px; background: var(--accent2); top: -100px; left: -100px; }
+  .blob-2 { width: 350px; height: 350px; background: var(--accent4); bottom: -80px; right: -80px; }
+  .blob-3 { width: 200px; height: 200px; background: var(--accent1); top: 50%; left: 50%; transform: translate(-50%,-50%); }
+
+  /* ── SCREENS ── */
+  .screen {
+    position: relative;
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    animation: fadeUp 0.5s ease forwards;
+  }
+  .screen.active { display: flex; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── START SCREEN ── */
+  .start-screen { gap: 28px; text-align: center; padding: 20px; }
+
+  .logo-badge {
+    display: inline-flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .logo-tile {
+    width: 52px; height: 52px;
+    background: var(--tile-bg);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-size: 26px; font-weight: 800;
+    color: var(--bg);
+    box-shadow: 3px 4px 0 var(--tile-shadow);
+    animation: tileFloat 3s ease-in-out infinite;
+  }
+  .logo-tile:nth-child(2) { animation-delay: 0.2s; background: var(--accent1); }
+  .logo-tile:nth-child(3) { animation-delay: 0.4s; background: var(--accent3); }
+  .logo-tile:nth-child(4) { animation-delay: 0.6s; }
+  .logo-tile:nth-child(5) { animation-delay: 0.8s; background: var(--accent2); color: white; }
+  .logo-tile:nth-child(6) { animation-delay: 1.0s; }
+
+  @keyframes tileFloat {
+    0%, 100% { transform: translateY(0); }
+    50%       { transform: translateY(-6px); }
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(42px, 8vw, 72px);
+    font-weight: 800;
+    letter-spacing: -2px;
+    line-height: 1;
+    background: linear-gradient(135deg, #fff 30%, var(--accent1) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .tagline {
+    font-size: 17px;
+    color: var(--muted);
+    max-width: 320px;
+    line-height: 1.6;
+  }
+
+  .btn-start {
+    margin-top: 12px;
+    padding: 16px 48px;
+    background: var(--accent1);
+    color: var(--bg);
+    font-family: 'Syne', sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    border: none;
+    border-radius: 14px;
+    cursor: pointer;
+    box-shadow: 4px 5px 0 #c49a00;
+    transition: transform 0.1s, box-shadow 0.1s;
+    letter-spacing: 0.5px;
+  }
+  .btn-start:hover  { transform: translate(-1px,-1px); box-shadow: 5px 6px 0 #c49a00; }
+  .btn-start:active { transform: translate(2px,2px);   box-shadow: 2px 3px 0 #c49a00; }
+
+  /* ── GAME SCREEN ── */
+  .game-screen { gap: 36px; padding: 20px; width: 100%; max-width: 680px; }
+
+  .level-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 540px;
+  }
+  .level-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .level-dots {
+    display: flex; gap: 7px;
+  }
+  .level-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    transition: background 0.3s;
+  }
+  .level-dot.done { background: var(--accent3); }
+  .level-dot.active { background: var(--accent1); transform: scale(1.3); }
+
+  .hint-area {
+    text-align: center;
+  }
+  .hint-label {
+    font-size: 12px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+  }
+  .hint-slots {
+    display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  }
+  .hint-slot {
+    width: 48px; height: 54px;
+    border-radius: 10px;
+    border: 2px dashed var(--slot-border);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-size: 22px; font-weight: 700;
+    color: transparent;
+    transition: all 0.3s;
+    background: rgba(255,255,255,0.03);
+  }
+  .hint-slot.revealed { color: var(--text); border-color: rgba(255,255,255,0.3); background: rgba(255,255,255,0.07); }
+
+  /* ── TILES AREA ── */
+  .tiles-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    width: 100%;
+  }
+
+  .tiles-container {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    min-height: 70px;
+    padding: 10px 16px;
+    border-radius: 18px;
+    border: 2px dashed var(--slot-border);
+    background: rgba(255,255,255,0.02);
+    width: 100%;
+    max-width: 540px;
+    transition: border-color 0.3s, background 0.3s;
+  }
+  .tiles-container.drag-over {
+    border-color: var(--accent1);
+    background: rgba(247,201,72,0.05);
+  }
+
+  .tile {
+    width: 58px; height: 64px;
+    background: var(--tile-bg);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-size: 26px; font-weight: 800;
+    color: var(--bg);
+    cursor: grab;
+    user-select: none;
+    box-shadow: 3px 4px 0 rgba(0,0,0,0.4);
+    transition: transform 0.15s, box-shadow 0.15s, background 0.2s;
+    position: relative;
+  }
+  .tile:hover  { transform: translateY(-3px) rotate(1deg); box-shadow: 4px 7px 0 rgba(0,0,0,0.5); }
+  .tile.dragging { opacity: 0.4; cursor: grabbing; transform: scale(0.9); }
+  .tile.correct  { background: var(--accent3); color: #0f0e17; animation: popIn 0.35s cubic-bezier(0.34,1.56,0.64,1); }
+  .tile.wrong    { animation: shake 0.4s ease; }
+
+  @keyframes popIn {
+    0%   { transform: scale(0.7); }
+    60%  { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20%     { transform: translateX(-5px) rotate(-3deg); }
+    40%     { transform: translateX(5px) rotate(3deg); }
+    60%     { transform: translateX(-4px); }
+    80%     { transform: translateX(4px); }
+  }
+
+  /* drop zones row */
+  .drop-zone-row {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 540px;
+  }
+  .drop-slot {
+    width: 58px; height: 64px;
+    border-radius: 12px;
+    border: 2px dashed var(--slot-border);
+    background: rgba(255,255,255,0.03);
+    transition: border-color 0.2s, background 0.2s;
+    display: flex; align-items: center; justify-content: center;
+    position: relative;
+  }
+  .drop-slot.drag-over-slot {
+    border-color: var(--accent1);
+    background: rgba(247,201,72,0.08);
+  }
+  .drop-slot .tile { box-shadow: none; width: 100%; height: 100%; border-radius: 10px; }
+
+  /* ── FEEDBACK ── */
+  .feedback {
+    height: 32px;
+    font-family: 'Syne', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.5px;
+    transition: opacity 0.3s;
+  }
+  .feedback.success { color: var(--accent3); }
+  .feedback.error   { color: var(--accent2); }
+
+  /* ── ACTIONS ── */
+  .actions { display: flex; gap: 12px; }
+
+  .btn {
+    padding: 12px 28px;
+    border-radius: 12px;
+    border: none;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.1s, box-shadow 0.1s;
+    letter-spacing: 0.3px;
+  }
+  .btn-check {
+    background: var(--accent4);
+    color: white;
+    box-shadow: 3px 4px 0 #2a45b5;
+  }
+  .btn-check:hover  { transform: translate(-1px,-1px); box-shadow: 4px 5px 0 #2a45b5; }
+  .btn-check:active { transform: translate(1px,1px);   box-shadow: 2px 3px 0 #2a45b5; }
+
+  .btn-shuffle {
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    box-shadow: 3px 4px 0 rgba(0,0,0,0.3);
+  }
+  .btn-shuffle:hover  { transform: translate(-1px,-1px); background: rgba(255,255,255,0.12); }
+  .btn-shuffle:active { transform: translate(1px,1px); }
+
+  /* ── WIN SCREEN ── */
+  .win-screen {
+    gap: 0;
+    text-align: center;
+    padding: 20px;
+    width: 100%;
+    max-width: 560px;
+    overflow-y: auto;
+    max-height: 100vh;
+  }
+
+  .win-top { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-bottom: 28px; }
+
+  .trophy {
+    font-size: 64px;
+    animation: bounce 1.2s ease infinite;
+  }
+  @keyframes bounce {
+    0%,100% { transform: translateY(0) rotate(-5deg); }
+    50%      { transform: translateY(-14px) rotate(5deg); }
+  }
+
+  .win-title {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(34px,7vw,56px);
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent1), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -1px;
+    line-height: 1.1;
+  }
+
+  .win-sub {
+    color: var(--muted);
+    font-size: 16px;
+    max-width: 300px;
+  }
+
+  .score-badge {
+    padding: 10px 28px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 50px;
+    border: 1px solid rgba(255,255,255,0.12);
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--accent1);
+    letter-spacing: 1px;
+  }
+
+  /* ── SPECIAL NOTE ── */
+  .special-note {
+    margin-top: 4px;
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.04);
+    padding: 28px 28px 24px;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+  }
+  .special-note::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(247,201,72,0.06) 0%, rgba(67,97,238,0.06) 100%);
+    pointer-events: none;
+  }
+
+  .note-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .note-tag {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent1);
+    background: rgba(247,201,72,0.12);
+    border: 1px solid rgba(247,201,72,0.25);
+    border-radius: 6px;
+    padding: 4px 10px;
+  }
+  .note-icon { font-size: 20px; }
+
+  .note-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .note-message {
+    font-size: 15px;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  .note-challenge-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .sudoku-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    background: var(--accent4);
+    color: white;
+    text-decoration: none;
+    border-radius: 12px;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 3px 4px 0 #2a45b5;
+    transition: transform 0.1s, box-shadow 0.1s;
+    letter-spacing: 0.3px;
+    align-self: flex-start;
+  }
+  .sudoku-link:hover  { transform: translate(-1px,-1px); box-shadow: 4px 5px 0 #2a45b5; }
+  .sudoku-link:active { transform: translate(1px,1px);   box-shadow: 2px 3px 0 #2a45b5; }
+  .sudoku-link .ext-icon { font-size: 13px; opacity: 0.8; }
+
+  .challenge-label {
+    font-size: 13px;
+    color: var(--accent3);
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    margin-top: -4px;
+  }
+
+  .divider {
+    height: 1px;
+    background: rgba(255,255,255,0.08);
+    margin: 2px 0;
+  }
+
+  .rules-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .rules-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .rules-list li {
+    display: flex;
+    gap: 10px;
+    font-size: 13.5px;
+    color: rgba(255,255,255,0.7);
+    line-height: 1.5;
+  }
+  .rule-num {
+    flex-shrink: 0;
+    width: 22px; height: 22px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent1);
+  }
+
+  .win-replay {
+    margin-top: 20px;
+    padding-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<!-- START -->
+<div class="screen start-screen active" id="startScreen">
+  <div class="logo-badge">
+    <div class="logo-tile">W</div>
+    <div class="logo-tile">O</div>
+    <div class="logo-tile">R</div>
+    <div class="logo-tile">D</div>
+    <div class="logo-tile">!</div>
+  </div>
+  <h1>Word Scramble</h1>
+  <p class="tagline">Drag and rearrange the scrambled letter tiles to spell the correct word.</p>
+  <button class="btn-start" onclick="startGame()">Start Game</button>
+</div>
+
+<!-- GAME -->
+<div class="screen game-screen" id="gameScreen">
+  <div class="level-bar">
+    <span class="level-label" id="levelLabel">Level 1 / 7</span>
+    <div class="level-dots" id="levelDots"></div>
+  </div>
+
+  <div class="tiles-wrapper">
+    <div class="drop-zone-row" id="dropZoneRow"></div>
+    <div class="tiles-container" id="tilesContainer"></div>
+  </div>
+
+  <div class="feedback" id="feedback"></div>
+
+  <div class="actions">
+    <button class="btn btn-shuffle" onclick="shuffleTiles()">↺ Shuffle</button>
+    <button class="btn btn-check"   onclick="checkAnswer()">Check ✓</button>
+  </div>
+</div>
+
+<!-- WIN -->
+<div class="screen win-screen" id="winScreen">
+  <div class="win-top">
+    <div class="trophy">🏆</div>
+    <div class="win-title">You did it!</div>
+    <p class="win-sub">All 7 words unscrambled. You're a word wizard.</p>
+    <div class="score-badge" id="scoreDisplay">Score: 7 / 7</div>
+  </div>
+
+  <div class="special-note">
+    <div class="note-header">
+      <span class="note-tag">Special Note</span>
+      <span class="note-icon">📝</span>
+    </div>
+    <div class="note-body">
+      <p class="note-message">Nice work solving the scramble.<br>Now try this final challenge:</p>
+
+      <div>
+        <div class="note-challenge-title">🎯 Your Next Challenge</div>
+        <a class="sudoku-link" href="https://sudoku.com/easy/" target="_blank" rel="noopener">
+          sudoku.com/easy/ <span class="ext-icon">↗</span>
+        </a>
+        <p class="challenge-label" style="margin-top:8px;">Clear Easy Mode in Sudoku</p>
+      </div>
+
+      <div class="divider"></div>
+
+      <div>
+        <div class="rules-title">📖 Basic Sudoku Instructions</div>
+        <ul class="rules-list">
+          <li><span class="rule-num">1</span><span>Each <strong>row</strong> must contain numbers 1–9 exactly once.</span></li>
+          <li><span class="rule-num">2</span><span>Each <strong>column</strong> must contain numbers 1–9 exactly once.</span></li>
+          <li><span class="rule-num">3</span><span>Each <strong>3×3 grid</strong> must contain numbers 1–9 exactly once.</span></li>
+          <li><span class="rule-num">4</span><span>Start with cells that have the <strong>fewest possible options</strong>.</span></li>
+          <li><span class="rule-num">5</span><span>Use <strong>elimination</strong> to figure out the correct numbers.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="win-replay">
+    <button class="btn-start" onclick="restartGame()">Play Again</button>
+  </div>
+</div>
+
+<script>
+  const WORDS = [
+    { word: 'PLANET',  hint: '🪐' },
+    { word: 'JUNGLE',  hint: '🌿' },
+    { word: 'BRIDGE',  hint: '🌉' },
+    { word: 'CASTLE',  hint: '🏰' },
+    { word: 'ROCKET',  hint: '🚀' },
+    { word: 'WIZARD',  hint: '🧙' },
+    { word: 'LANTERN', hint: '🏮' },
+  ];
+
+  let currentLevel = 0;
+  let score = 0;
+  let dragSrcSlot = null;
+  let dragSrcIsBank = false;
+
+  // Slot state: array of letter|null for each drop slot
+  let slots = [];
+  // Bank state: array of {letter, id} remaining in bank
+  let bank = [];
+
+  function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    const el = document.getElementById(id);
+    el.style.animation = 'none';
+    el.offsetHeight;
+    el.style.animation = '';
+    el.classList.add('active');
+  }
+
+  function startGame() {
+    currentLevel = 0;
+    score = 0;
+    loadLevel();
+    showScreen('gameScreen');
+  }
+
+  function restartGame() {
+    startGame();
+    showScreen('gameScreen');
+  }
+
+  function loadLevel() {
+    const { word } = WORDS[currentLevel];
+    slots = new Array(word.length).fill(null);
+
+    // Build bank from scrambled word
+    const letters = word.split('');
+    bank = scramble(letters).map((l, i) => ({ letter: l, id: `tile-${i}` }));
+
+    updateLevelUI();
+    renderDropZones();
+    renderBank();
+    setFeedback('');
+  }
+
+  function scramble(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    // Make sure it's not already solved
+    if (a.join('') === WORDS[currentLevel].word) return scramble(arr);
+    return a;
+  }
+
+  function updateLevelUI() {
+    document.getElementById('levelLabel').textContent = `Level ${currentLevel + 1} / 7`;
+    const dotsEl = document.getElementById('levelDots');
+    dotsEl.innerHTML = '';
+    for (let i = 0; i < 7; i++) {
+      const d = document.createElement('div');
+      d.className = 'level-dot' + (i < currentLevel ? ' done' : i === currentLevel ? ' active' : '');
+      dotsEl.appendChild(d);
+    }
+  }
+
+  /* ─── RENDER ─── */
+
+  function renderDropZones() {
+    const row = document.getElementById('dropZoneRow');
+    row.innerHTML = '';
+    slots.forEach((letter, i) => {
+      const slot = document.createElement('div');
+      slot.className = 'drop-slot';
+      slot.dataset.index = i;
+
+      slot.addEventListener('dragover', onSlotDragOver);
+      slot.addEventListener('dragleave', onSlotDragLeave);
+      slot.addEventListener('drop', e => onSlotDrop(e, i));
+
+      if (letter !== null) {
+        const tile = makeTile(letter, null, i, false);
+        slot.appendChild(tile);
+      }
+      row.appendChild(slot);
+    });
+  }
+
+  function renderBank() {
+    const container = document.getElementById('tilesContainer');
+    container.innerHTML = '';
+    bank.forEach(({ letter, id }) => {
+      const tile = makeTile(letter, id, null, true);
+      container.appendChild(tile);
+    });
+    setupBankDropEvents(container);
+  }
+
+  function makeTile(letter, id, slotIndex, fromBank) {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.textContent = letter;
+    tile.draggable = true;
+    if (id) tile.dataset.id = id;
+    if (slotIndex !== null) tile.dataset.slotIndex = slotIndex;
+    tile.dataset.fromBank = fromBank;
+
+    tile.addEventListener('dragstart', e => {
+      tile.classList.add('dragging');
+      dragSrcSlot = slotIndex;
+      dragSrcIsBank = fromBank;
+      e.dataTransfer.setData('text/plain', JSON.stringify({ letter, id, slotIndex, fromBank }));
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    tile.addEventListener('dragend', () => tile.classList.remove('dragging'));
+
+    // Touch support
+    addTouchDrag(tile, letter, id, slotIndex, fromBank);
+
+    return tile;
+  }
+
+  function setupBankDropEvents(container) {
+    container.addEventListener('dragover', e => {
+      e.preventDefault();
+      container.classList.add('drag-over');
+    });
+    container.addEventListener('dragleave', () => container.classList.remove('drag-over'));
+    container.addEventListener('drop', e => {
+      e.preventDefault();
+      container.classList.remove('drag-over');
+      const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+      if (!data.fromBank && data.slotIndex !== null) {
+        // Return from slot to bank
+        const letter = slots[data.slotIndex];
+        slots[data.slotIndex] = null;
+        bank.push({ letter, id: data.id || `tile-${Date.now()}` });
+        renderDropZones();
+        renderBank();
+        setFeedback('');
+      }
+    });
+  }
+
+  function onSlotDragOver(e) {
+    e.preventDefault();
+    e.currentTarget.classList.add('drag-over-slot');
+    e.dataTransfer.dropEffect = 'move';
+  }
+  function onSlotDragLeave(e) {
+    e.currentTarget.classList.remove('drag-over-slot');
+  }
+  function onSlotDrop(e, targetIndex) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over-slot');
+    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+    const { letter, id, slotIndex, fromBank } = data;
+
+    if (fromBank) {
+      // Bank → slot
+      const displaced = slots[targetIndex];
+      slots[targetIndex] = letter;
+      bank = bank.filter(b => b.id !== id);
+      if (displaced !== null) {
+        bank.push({ letter: displaced, id: `tile-${Date.now()}` });
+      }
+    } else {
+      // Slot → slot (swap)
+      const displaced = slots[targetIndex];
+      slots[targetIndex] = letter;
+      if (slotIndex !== null) slots[slotIndex] = displaced;
+    }
+
+    renderDropZones();
+    renderBank();
+    setFeedback('');
+  }
+
+  /* ─── TOUCH DRAG ─── */
+  function addTouchDrag(tile, letter, id, slotIndex, fromBank) {
+    let clone = null;
+    let startX, startY;
+
+    tile.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      startX = t.clientX; startY = t.clientY;
+      clone = tile.cloneNode(true);
+      clone.style.cssText = `position:fixed;z-index:9999;pointer-events:none;opacity:0.85;transform:scale(1.1);top:${t.clientY - 32}px;left:${t.clientX - 29}px;width:58px;height:64px;`;
+      document.body.appendChild(clone);
+      tile.classList.add('dragging');
+    }, { passive: true });
+
+    tile.addEventListener('touchmove', e => {
+      e.preventDefault();
+      const t = e.touches[0];
+      if (clone) { clone.style.left = (t.clientX - 29) + 'px'; clone.style.top = (t.clientY - 32) + 'px'; }
+    }, { passive: false });
+
+    tile.addEventListener('touchend', e => {
+      if (clone) { clone.remove(); clone = null; }
+      tile.classList.remove('dragging');
+      const t = e.changedTouches[0];
+      const el = document.elementFromPoint(t.clientX, t.clientY);
+      const targetSlot = el?.closest('.drop-slot');
+      const targetBank = el?.closest('.tiles-container');
+
+      if (targetSlot) {
+        const targetIndex = parseInt(targetSlot.dataset.index);
+        if (fromBank) {
+          const displaced = slots[targetIndex];
+          slots[targetIndex] = letter;
+          bank = bank.filter(b => b.id !== id);
+          if (displaced !== null) bank.push({ letter: displaced, id: `tile-${Date.now()}` });
+        } else if (slotIndex !== null) {
+          const displaced = slots[targetIndex];
+          slots[targetIndex] = letter;
+          slots[slotIndex] = displaced;
+        }
+        renderDropZones(); renderBank(); setFeedback('');
+      } else if (targetBank && !fromBank && slotIndex !== null) {
+        const letter2 = slots[slotIndex];
+        slots[slotIndex] = null;
+        bank.push({ letter: letter2, id: id || `tile-${Date.now()}` });
+        renderDropZones(); renderBank(); setFeedback('');
+      }
+    }, { passive: true });
+  }
+
+  /* ─── LOGIC ─── */
+
+  function checkAnswer() {
+    const { word } = WORDS[currentLevel];
+    if (slots.some(s => s === null)) {
+      setFeedback('Place all letters first!', 'error');
+      shakeBank();
+      return;
+    }
+    const attempt = slots.join('');
+    if (attempt === word) {
+      score++;
+      setFeedback('✓ Correct!', 'success');
+      flashSlots();
+      setTimeout(() => {
+        currentLevel++;
+        if (currentLevel >= WORDS.length) showWin();
+        else loadLevel();
+      }, 900);
+    } else {
+      setFeedback('✗ Not quite — keep trying!', 'error');
+      shakeDropZone();
+    }
+  }
+
+  function shuffleTiles() {
+    // Gather all placed and unplaced letters back into bank, then scramble
+    slots.forEach((l, i) => { if (l !== null) bank.push({ letter: l, id: `tile-r${i}` }); });
+    slots = new Array(WORDS[currentLevel].word.length).fill(null);
+    const letters = bank.map(b => b.letter);
+    const scrambled = scramble(letters);
+    bank = scrambled.map((l, i) => ({ letter: l, id: `tile-s${i}` }));
+    renderDropZones();
+    renderBank();
+    setFeedback('');
+  }
+
+  function showWin() {
+    document.getElementById('scoreDisplay').textContent = `Score: ${score} / 7`;
+    showScreen('winScreen');
+  }
+
+  function setFeedback(msg, type = '') {
+    const el = document.getElementById('feedback');
+    el.textContent = msg;
+    el.className = 'feedback' + (type ? ' ' + type : '');
+  }
+
+  function flashSlots() {
+    document.querySelectorAll('.drop-slot .tile').forEach(t => t.classList.add('correct'));
+  }
+
+  function shakeDropZone() {
+    const row = document.getElementById('dropZoneRow');
+    row.style.animation = 'none'; row.offsetHeight;
+    row.style.animation = 'shake 0.4s ease';
+  }
+
+  function shakeBank() {
+    const c = document.getElementById('tilesContainer');
+    c.style.animation = 'none'; c.offsetHeight;
+    c.style.animation = 'shake 0.4s ease';
+  }
+
+  // Add shake to keyframes if missing
+  const style = document.createElement('style');
+  style.textContent = `@keyframes shake { 0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)} }`;
+  document.head.appendChild(style);
+</script>
+</body>
+</html>
